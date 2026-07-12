@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Credibility Heuristic Checker</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #f4f1ea;
+    color: #22201c;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 16px 60px;
+    min-height: 100vh;
+  }
+
+  .wrap { width: 100%; max-width: 640px; }
+
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+
+  .subtitle {
+    font-size: 14px;
+    color: #6b6558;
+    margin-bottom: 28px;
+    line-height: 1.5;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 160px;
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 1.6;
+    padding: 16px;
+    border: 2px solid #22201c;
+    border-radius: 10px;
+    resize: vertical;
+    background: #fff;
+    color: #22201c;
+  }
+
+  textarea:focus { outline: none; border-color: #d85a30; }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 2px solid #22201c;
+    background: #fff;
+    color: #22201c;
+    cursor: pointer;
+  }
+  button:hover { background: #22201c; color: #fff; }
+
+  .check-btn {
+    background: #d85a30;
+    border-color: #d85a30;
+    color: #fff;
+    font-weight: 600;
+  }
+  .check-btn:hover { background: #b6491f; border-color: #b6491f; }
+
+  .result {
+    display: none;
+    margin-top: 28px;
+  }
+  .result.show { display: block; }
+
+  .verdict-box {
+    padding: 18px 20px;
+    border-radius: 10px;
+    border: 2px solid;
+    margin-bottom: 18px;
+  }
+
+  .verdict-box.low { background: #eaf3de; border-color: #639922; }
+  .verdict-box.medium { background: #faeeda; border-color: #ba7517; }
+  .verdict-box.high { background: #fcebeb; border-color: #a32d2d; }
+
+  .verdict-label {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .low .verdict-label { color: #27500a; }
+  .medium .verdict-label { color: #633806; }
+  .high .verdict-label { color: #501313; }
+
+  .verdict-sub {
+    font-size: 13px;
+    color: #4a463c;
+  }
+
+  .signals-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #6b6558;
+    margin-bottom: 10px;
+  }
+
+  .signal-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #eee6d9;
+    font-size: 14px;
+  }
+  .signal-row:last-child { border-bottom: none; }
+
+  .signal-name { font-weight: 500; }
+  .signal-detail { font-size: 12px; color: #6b6558; margin-top: 2px; }
+  .signal-score {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+  .signal-score.hit { background: #fcebeb; color: #a32d2d; }
+  .signal-score.clear { background: #eaf3de; color: #27500a; }
+
+  .disclaimer {
+    margin-top: 24px;
+    font-size: 12px;
+    color: #6b6558;
+    line-height: 1.6;
+    background: #fff;
+    border: 1px solid #eee6d9;
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+
+  .disclaimer strong { color: #22201c; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <h1>Credibility Heuristic Checker</h1>
+  <p class="subtitle">Paste a forwarded message or article snippet below. This checks it against known
+  patterns common in misinformation — it does not verify facts, and it is not an AI fact-checker.
+  Read the full breakdown below before trusting the verdict.</p>
+
+  <textarea id="inputText" placeholder="Paste the forwarded text here..."></textarea>
+
+  <div class="actions">
+    <button class="check-btn" id="checkBtn">Check credibility signals</button>
+    <button id="clearBtn">Clear</button>
+  </div>
+
+  <div class="result" id="result">
+    <div class="verdict-box" id="verdictBox">
+      <div class="verdict-label" id="verdictLabel"></div>
+      <div class="verdict-sub" id="verdictSub"></div>
+    </div>
+
+    <div class="signals-title">Signals detected</div>
+    <div id="signalsList"></div>
+
+    <div class="disclaimer">
+      <strong>How to read this:</strong> each signal below is a simple pattern match — things
+      like excessive capitalization, urgency language, or missing sources — that are statistically
+      more common in misinformation. None of these prove a claim is false, and their absence
+      doesn't prove it's true. Always check the original source and cross-reference with a
+      fact-checking site before sharing.
+    </div>
+  </div>
+</div>
+
+<script>
+const inputText = document.getElementById('inputText');
+const checkBtn = document.getElementById('checkBtn');
+const clearBtn = document.getElementById('clearBtn');
+const result = document.getElementById('result');
+const verdictBox = document.getElementById('verdictBox');
+const verdictLabel = document.getElementById('verdictLabel');
+const verdictSub = document.getElementById('verdictSub');
+const signalsList = document.getElementById('signalsList');
+
+const urgencyWords = ['forward this', 'share before', 'delete this', 'urgent', 'act now', 'before it\'s too late', 'they don\'t want you to know', 'wake up', 'must read', 'share immediately'];
+const clickbaitWords = ['you won\'t believe', 'shocking', 'doctors hate', 'this one trick', 'goes viral', 'breaking:', 'exposed'];
+const vaguenessPhrases = ['scientists say', 'experts claim', 'studies show', 'sources say', 'according to reports', 'it is said that'];
+
+function analyze(text) {
+  const lower = text.toLowerCase();
+  const signals = [];
+
+  const words = text.split(/\s+/).filter(Boolean);
+  const capsWords = words.filter(w => w.length > 3 && w === w.toUpperCase() && /[A-Z]/.test(w));
+  const capsRatio = words.length ? capsWords.length / words.length : 0;
+  signals.push({
+    name: 'Excessive capitalization',
+    detail: `${capsWords.length} all-caps word${capsWords.length === 1 ? '' : 's'} out of ${words.length}`,
+    hit: capsRatio > 0.08 && capsWords.length >= 2
+  });
+
+  const exclaimCount = (text.match(/!/g) || []).length;
+  signals.push({
+    name: 'Excessive exclamation marks',
+    detail: `${exclaimCount} exclamation mark${exclaimCount === 1 ? '' : 's'} found`,
+    hit: exclaimCount >= 3
+  });
+
+  const urgencyHits = urgencyWords.filter(w => lower.includes(w));
+  signals.push({
+    name: 'Urgency or forwarding pressure',
+    detail: urgencyHits.length ? `phrases like "${urgencyHits[0]}"` : 'none found',
+    hit: urgencyHits.length > 0
+  });
+
+  const clickbaitHits = clickbaitWords.filter(w => lower.includes(w));
+  signals.push({
+    name: 'Clickbait phrasing',
+    detail: clickbaitHits.length ? `phrases like "${clickbaitHits[0]}"` : 'none found',
+    hit: clickbaitHits.length > 0
+  });
+
+  const vagueHits = vaguenessPhrases.filter(w => lower.includes(w));
+  const hasSpecificSource = /https?:\/\/|\.(com|org|gov|edu|in)\b|\breuters\b|\bap\b|\bpti\b/i.test(text);
+  signals.push({
+    name: 'Vague or missing sourcing',
+    detail: vagueHits.length && !hasSpecificSource
+      ? `phrases like "${vagueHits[0]}" without a named, checkable source`
+      : hasSpecificSource ? 'a specific source or link is present' : 'no vague-sourcing phrases found',
+    hit: vagueHits.length > 0 && !hasSpecificSource
+  });
+
+  const numberClaims = (text.match(/\b\d{1,3}(,\d{3})*(\.\d+)?%?\b/g) || []).length;
+  signals.push({
+    name: 'Unverified statistics',
+    detail: numberClaims > 0 && !hasSpecificSource
+      ? `${numberClaims} number${numberClaims === 1 ? '' : 's'} cited with no source to check them against`
+      : numberClaims > 0 ? 'numbers cited alongside a source' : 'no numeric claims found',
+    hit: numberClaims >= 2 && !hasSpecificSource
+  });
+
+  return signals;
+}
+
+function renderResults(signals) {
+  signalsList.innerHTML = '';
+  signals.forEach(s => {
+    const row = document.createElement('div');
+    row.className = 'signal-row';
+    row.innerHTML = `
+      <div>
+        <div class="signal-name">${s.name}</div>
+        <div class="signal-detail">${s.detail}</div>
+      </div>
+      <div class="signal-score ${s.hit ? 'hit' : 'clear'}">${s.hit ? 'flagged' : 'clear'}</div>
+    `;
+    signalsList.appendChild(row);
+  });
+
+  const hitCount = signals.filter(s => s.hit).length;
+  let tier, label, sub;
+  if (hitCount === 0) {
+    tier = 'low'; label = 'Low misinformation signal';
+    sub = 'No common misinformation patterns detected. This does not confirm the claims are true — always verify facts independently.';
+  } else if (hitCount <= 2) {
+    tier = 'medium'; label = 'Some signals present';
+    sub = `${hitCount} pattern${hitCount === 1 ? '' : 's'} flagged. Worth a closer look before sharing — check the original source.`;
+  } else {
+    tier = 'high'; label = 'Multiple signals present';
+    sub = `${hitCount} patterns flagged, commonly seen in misinformation and chain forwards. Verify with a fact-checking source before sharing.`;
+  }
+
+  verdictBox.className = `verdict-box ${tier}`;
+  verdictLabel.textContent = label;
+  verdictSub.textContent = sub;
+}
+
+checkBtn.addEventListener('click', () => {
+  const text = inputText.value.trim();
+  if (!text) return;
+  const signals = analyze(text);
+  renderResults(signals);
+  result.classList.add('show');
+});
+
+clearBtn.addEventListener('click', () => {
+  inputText.value = '';
+  result.classList.remove('show');
+});
+</script>
+
+</body>
+</html>
